@@ -17,6 +17,16 @@ Run:
     python orders_browser.py --from 2026-07-01 --to 2026-07-31 --pages 20
     python orders_browser.py --from 01/07/2026 --to 31/07/2026 --json > july.json
 
+If Cloudflare blocks the auto-launched window (it can detect Playwright's
+automation flags), attach to a browser YOU start instead — Cloudflare treats it
+as a normal browser. Close all Edge windows first, then in PowerShell:
+
+    & "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" `
+        --remote-debugging-port=9222 --user-data-dir="$env:USERPROFILE\\edge-intui"
+    # (for Chrome: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")
+    # Log into the portal in that window, then in a SECOND PowerShell tab:
+    python orders_browser.py --from 2026-07-01 --to 2026-07-31 --cdp http://localhost:9222
+
 Dates inclusive, YYYY-MM-DD or DD/MM/YYYY. Filters on pickup_datetime by default
 (--field order_created for booking date). No Google Sheet involved.
 """
@@ -64,21 +74,37 @@ def _fmt_table(records: list[dict], field: str) -> str:
 
 def collect(args) -> tuple[list[dict], int]:
     with sync_playwright() as p:
-        launch_kwargs = {"headless": False}
-        if args.channel:
-            launch_kwargs["channel"] = args.channel
-        try:
-            browser = p.chromium.launch(**launch_kwargs)
-        except Exception as exc:  # noqa: BLE001
-            sys.exit(f"Could not launch the browser (channel={args.channel!r}): {exc}\n"
-                     "Try --channel chromium after running:  playwright install chromium")
-        page = browser.new_context().new_page()
-        page.goto(cfg.ORDERS_LIST_URL, wait_until="domcontentloaded")
+        owns_browser = True
+        if args.cdp:
+            # Attach to a browser YOU started with --remote-debugging-port. Since
+            # you launched it (not Playwright), Cloudflare sees a normal browser,
+            # not an automated one — this is the way past strict bot protection.
+            try:
+                browser = p.chromium.connect_over_cdp(args.cdp)
+            except Exception as exc:  # noqa: BLE001
+                sys.exit(f"Could not attach to a browser at {args.cdp}: {exc}\n"
+                         "Start Edge/Chrome first with --remote-debugging-port=9222 "
+                         "(see this file's header), then re-run.")
+            owns_browser = False  # never close the user's own browser
+            context = browser.contexts[0] if browser.contexts else browser.new_context()
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto(cfg.ORDERS_LIST_URL, wait_until="domcontentloaded")
+        else:
+            launch_kwargs = {"headless": False}
+            if args.channel:
+                launch_kwargs["channel"] = args.channel
+            try:
+                browser = p.chromium.launch(**launch_kwargs)
+            except Exception as exc:  # noqa: BLE001
+                sys.exit(f"Could not launch the browser (channel={args.channel!r}): {exc}\n"
+                         "Try --channel chromium after running:  playwright install chromium")
+            page = browser.new_context().new_page()
+            page.goto(cfg.ORDERS_LIST_URL, wait_until="domcontentloaded")
 
         print("\n" + "=" * 68, file=sys.stderr)
-        print(" A Chrome window opened. Log in to the portal there (and clear any", file=sys.stderr)
-        print(" Cloudflare check). When you can SEE your orders list,", file=sys.stderr)
-        print(" come back here and press ENTER to start the export.", file=sys.stderr)
+        print(" Log in to the portal in the browser window (and clear any Cloudflare", file=sys.stderr)
+        print(" check). When you can SEE your orders list, come back here and press", file=sys.stderr)
+        print(" ENTER to start the export.", file=sys.stderr)
         print("=" * 68, file=sys.stderr)
         input()
 
@@ -108,7 +134,8 @@ def collect(args) -> tuple[list[dict], int]:
             records.append(parse_order(oid, page.content(), url))
             if i < len(ids) - 1:
                 time.sleep(cfg.REQUEST_DELAY)
-        browser.close()
+        if owns_browser:
+            browser.close()  # leave a user-started (--cdp) browser running
 
     kept: list[dict] = []
     undated = 0
@@ -135,6 +162,10 @@ def main() -> int:
     ap.add_argument("--channel", default="chrome",
                     help="Browser channel: 'chrome' (default, uses installed Chrome), "
                          "'msedge', or 'chromium' (needs: playwright install chromium)")
+    ap.add_argument("--cdp", default=None,
+                    help="Attach to a browser YOU started with --remote-debugging-port "
+                         "(e.g. http://localhost:9222) instead of launching one. Use this "
+                         "when Cloudflare blocks the auto-launched window.")
     ap.add_argument("--json", action="store_true", help="Emit JSON instead of a table")
     args = ap.parse_args()
     if args.channel.lower() in ("", "chromium", "none"):
