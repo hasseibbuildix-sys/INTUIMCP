@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from bs4 import BeautifulSoup
@@ -213,6 +213,38 @@ def parse_datetime(value: str | None) -> str | None:
         except ValueError:
             continue
     return None
+
+
+def parse_date(value: str | None) -> "date | None":
+    """Parse a value down to a calendar date, ignoring any time component.
+
+    Accepts everything parse_datetime does ('2026-07-01', '01/07/2026',
+    '01.07.2026 14:10', ...). Returns a datetime.date or None if unparseable.
+    """
+    norm = parse_datetime(value)
+    if not norm:
+        return None
+    return datetime.strptime(norm, "%Y-%m-%d %H:%M").date()
+
+
+def in_date_range(value: str | None, date_from: str | None = None,
+                  date_to: str | None = None) -> bool:
+    """True if ``value``'s date falls within [date_from, date_to], inclusive.
+
+    Bounds are date-only and either may be omitted for an open-ended range.
+    An unparseable ``value`` returns False — it can't be confirmed in range —
+    so callers that care about undated orders should count them separately.
+    """
+    d = parse_date(value)
+    if d is None:
+        return False
+    lo = parse_date(date_from) if date_from else None
+    hi = parse_date(date_to) if date_to else None
+    if lo and d < lo:
+        return False
+    if hi and d > hi:
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- #

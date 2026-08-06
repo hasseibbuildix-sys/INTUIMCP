@@ -18,6 +18,15 @@ Standalone watch.py poller for cron/Task Scheduler continuous sync
 
 Built with: Python · FastMCP / MCP SDK 2.x · httpx · BeautifulSoup4 · gspread · SQLite
 
+Date-range report
+
+To pull orders for a specific date range without touching Google Sheets, use the standalone report (needs only an authenticated session in .env):
+
+    python orders_report.py --from 2026-07-01 --to 2026-07-31 --pages 10
+    python orders_report.py --from 01/07/2026 --to 31/07/2026 --json > july.json
+
+Dates are inclusive; accepts YYYY-MM-DD or DD/MM/YYYY. Filters on pickup_datetime by default (use --field order_created for the booking date). The same date_from / date_to filters are also available on the intui_list_orders and intui_sync_orders MCP tools.
+
 Tests
 
 Unit tests cover the parser, the change-detection store, the sheet row builder, and portal pagination:
