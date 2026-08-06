@@ -39,6 +39,13 @@ fleet.intui.travel is behind Cloudflare, which fingerprints the TLS handshake. A
 
 Run it on the same machine/IP as the browser that produced the cookie — cf_clearance is bound to IP + browser fingerprint.
 
+If Cloudflare still returns 403 even through curl_cffi (strict bot protection can reject transplanted cookies), use the browser-driven fallback, which needs no cookie at all — you log in once in a real Chrome window and it reads the pages from that authenticated session:
+
+    pip install playwright
+    python orders_browser.py --from 2026-07-01 --to 2026-07-31 --pages 20
+
+Uses your installed Chrome via channel="chrome" (no browser download). Pass --channel chromium after `playwright install chromium` if you don't have Google Chrome.
+
 Tests
 
 Unit tests cover the parser, the change-detection store, the sheet row builder, and portal pagination:
