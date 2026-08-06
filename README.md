@@ -17,3 +17,12 @@ Standalone watch.py poller for cron/Task Scheduler continuous sync
 6 MCP tools: intui_health_check, intui_list_orders, intui_get_order, intui_sync_orders, intui_get_change_log, intui_probe_portal
 
 Built with: Python · FastMCP / MCP SDK 2.x · httpx · BeautifulSoup4 · gspread · SQLite
+
+Tests
+
+Unit tests cover the parser, the change-detection store, the sheet row builder, and portal pagination:
+
+    pip install -r requirements.txt -r requirements-dev.txt
+    pytest
+
+The tests make no live portal or Google Sheets calls, so they run offline.

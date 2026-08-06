@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Local secrets & state (never commit)
+.env
+service_account.json
+state/
+*.sqlite3

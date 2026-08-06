@@ -91,6 +91,31 @@ class SheetSync:
             "changelog_tab": cfg.CHANGELOG_TAB if cfg.WRITE_CHANGELOG else "(disabled)",
         }
 
+    # ------------------------------------------------------------------ read
+    @staticmethod
+    def _existing_id_index(ws: gspread.Worksheet) -> dict[str, int]:
+        """Map order_id (lowercased) -> its 1-based row number in the sheet.
+
+        Reads only column A (``A2:A``) in a single values call. gspread's
+        ``col_values(1)`` transfers the entire used range — every column, all
+        ~28 of them — just to return one; for large order sets (>500 rows) that
+        is the dominant cost. A one-column batch read moves a fraction of the
+        data while giving the exact same index. Google truncates trailing empty
+        rows, so only populated cells come back.
+        """
+        try:
+            col = ws.get_values("A2:A")  # -> [["int-1"], ["int-2"], ...]
+        except gspread.exceptions.APIError:  # pragma: no cover - transient sheet error
+            raise
+        except Exception:  # empty sheet returns [] in some gspread builds
+            col = []
+        index: dict[str, int] = {}
+        for offset, cell in enumerate(col):
+            oid = (cell[0].strip().lower() if cell and cell[0] else "")
+            if oid:
+                index[oid] = offset + 2  # +1 for header, +1 for 1-based rows
+        return index
+
     # ------------------------------------------------------------------ write
     def upsert_orders(self, rows: list[dict[str, Any]]) -> dict[str, int]:
         """Insert new orders, update existing ones in place. One row per order_id."""
@@ -98,8 +123,7 @@ class SheetSync:
             return {"inserted": 0, "updated": 0}
 
         ws = self._tab(cfg.ORDERS_TAB, ORDER_HEADERS)
-        existing_ids = ws.col_values(1)[1:]  # skip header
-        index = {oid.strip().lower(): i + 2 for i, oid in enumerate(existing_ids) if oid.strip()}
+        index = self._existing_id_index(ws)
 
         updates: list[dict[str, Any]] = []
         appends: list[list[Any]] = []
