@@ -27,6 +27,18 @@ To pull orders for a specific date range without touching Google Sheets, use the
 
 Dates are inclusive; accepts YYYY-MM-DD or DD/MM/YYYY. Filters on pickup_datetime by default (use --field order_created for the booking date). The same date_from / date_to filters are also available on the intui_list_orders and intui_sync_orders MCP tools.
 
+Cloudflare note
+
+fleet.intui.travel is behind Cloudflare, which fingerprints the TLS handshake. A plain httpx client (orders_report.py, the MCP tools, watch.py) gets the "Just a moment..." challenge even with a valid cf_clearance cookie. For those cases use orders_cf.py, which impersonates a real Chrome handshake via curl_cffi so the cookie is accepted:
+
+    pip install curl_cffi
+    # .env: INTUI_SESSION_COOKIE (fresh, incl. cf_clearance),
+    #       INTUI_IMPERSONATE=chrome131  (match your Chrome; see chrome://version)
+    #       leave INTUI_USER_AGENT blank
+    python orders_cf.py --from 2026-07-01 --to 2026-07-31 --pages 20
+
+Run it on the same machine/IP as the browser that produced the cookie — cf_clearance is bound to IP + browser fingerprint.
+
 Tests
 
 Unit tests cover the parser, the change-detection store, the sheet row builder, and portal pagination:

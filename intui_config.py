@@ -76,6 +76,15 @@ PAGINATION_PARAM = os.getenv("INTUI_PAGINATION_PARAM", "page").strip().lower()
 # PAGINATION_PARAM == "offset".
 PAGE_SIZE = int(os.getenv("INTUI_PAGE_SIZE", "20"))
 
+# --- Cloudflare / TLS impersonation ----------------------------------------
+# fleet.intui.travel is behind Cloudflare, which fingerprints the TLS/HTTP2
+# handshake. A plain httpx client gets the "Just a moment..." JS challenge even
+# with a valid cf_clearance cookie. orders_cf.py uses curl_cffi to impersonate a
+# real Chrome handshake so the cookie is accepted. Set this to match the Chrome
+# that minted your cf_clearance (e.g. "chrome131", "chrome124"); "chrome" picks
+# curl_cffi's current default. Only orders_cf.py reads this.
+IMPERSONATE = os.getenv("INTUI_IMPERSONATE", "chrome").strip()
+
 # --- Watch poller reliability (watch.py) ------------------------------------
 # On a failed poll the watcher retries with exponential backoff:
 #   delay = min(BACKOFF_CAP, BACKOFF_BASE * 2 ** (attempt - 1))
