@@ -79,12 +79,29 @@ def collect(args) -> tuple[list[dict], int]:
             # Attach to a browser YOU started with --remote-debugging-port. Since
             # you launched it (not Playwright), Cloudflare sees a normal browser,
             # not an automated one — this is the way past strict bot protection.
-            try:
-                browser = p.chromium.connect_over_cdp(args.cdp)
-            except Exception as exc:  # noqa: BLE001
-                sys.exit(f"Could not attach to a browser at {args.cdp}: {exc}\n"
-                         "Start Edge/Chrome first with --remote-debugging-port=9222 "
-                         "(see this file's header), then re-run.")
+            # Try the given URL, then a 127.0.0.1 variant: "localhost" frequently
+            # resolves to IPv6 (::1) while the debug port only listens on IPv4.
+            endpoints = [args.cdp]
+            if "localhost" in args.cdp:
+                endpoints.append(args.cdp.replace("localhost", "127.0.0.1"))
+            browser = None
+            last_exc: Exception | None = None
+            for ep in endpoints:
+                try:
+                    browser = p.chromium.connect_over_cdp(ep)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+            if browser is None:
+                sys.exit(
+                    f"Could not attach to a browser at {args.cdp}: {last_exc}\n\n"
+                    "Checklist:\n"
+                    "  1. FULLY close Edge first:  taskkill /F /IM msedge.exe\n"
+                    "  2. Launch it with the debug port (see this file's header).\n"
+                    "  3. In that Edge, open http://127.0.0.1:9222/json/version — it "
+                    "must show JSON. If it doesn't, the port isn't on.\n"
+                    "  4. Re-run with:  --cdp http://127.0.0.1:9222"
+                )
             owns_browser = False  # never close the user's own browser
             context = browser.contexts[0] if browser.contexts else browser.new_context()
             page = context.pages[0] if context.pages else context.new_page()
