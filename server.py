@@ -16,7 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import intui_config as cfg
 from intui_client import IntuiAuthError, IntuiClient, IntuiFetchError
-from intui_parsers import CANONICAL_FIELDS, harvest_pairs, map_fields, parse_order
+from intui_parsers import (
+    CANONICAL_FIELDS,
+    harvest_pairs,
+    in_date_range,
+    map_fields,
+    parse_order,
+)
 from intui_sheets import SheetSync, SheetSyncError, build_order_row
 from intui_store import Store
 
@@ -78,6 +84,14 @@ async def _collect(order_ids: Optional[list[str]], pages: int) -> list[dict[str,
         ids = order_ids or await client.discover_order_ids(pages=pages)
         raws = await client.fetch_orders(ids)
     return [parse_order(r.order_id, r.html, r.url) for r in raws]
+
+
+def _filter_dates(records: list[dict[str, Any]], date_from: Optional[str],
+                  date_to: Optional[str], field: str = "pickup_datetime") -> list[dict[str, Any]]:
+    """Keep only records whose ``field`` date is within [date_from, date_to]."""
+    if not date_from and not date_to:
+        return records
+    return [r for r in records if in_date_range(r.get(field), date_from, date_to)]
 
 
 def _fmt_order(rec: dict[str, Any]) -> str:
@@ -148,6 +162,17 @@ class ListOrdersInput(BaseModel):
     status: Optional[str] = Field(default=None,
                                   description="Filter to one status: CONFIRMED, CANCELLED, "
                                               "PENDING, COMPLETED, DECLINED, MODIFIED")
+    date_from: Optional[str] = Field(default=None,
+                                     description="Only orders with pickup on/after this date, "
+                                                 "inclusive. YYYY-MM-DD or DD/MM/YYYY. "
+                                                 "Requires detail=true.")
+    date_to: Optional[str] = Field(default=None,
+                                   description="Only orders with pickup on/before this date, "
+                                               "inclusive. YYYY-MM-DD or DD/MM/YYYY. "
+                                               "Requires detail=true.")
+    date_field: str = Field(default="pickup_datetime",
+                            description="Which date the range filters on: 'pickup_datetime' "
+                                        "(transfer date) or 'order_created' (booking date).")
     limit: int = Field(default=25, ge=1, le=150, description="Max orders to return")
     detail: bool = Field(default=True,
                          description="If true, open each order's detail page for full data. "
@@ -170,6 +195,9 @@ async def intui_list_orders(params: ListOrdersInput) -> str:
         price_gross, currency, commission, net_payout, driver, comments,
         order_url, plus raw_fields for anything unmapped.
     """
+    if (params.date_from or params.date_to) and not params.detail:
+        return ("Date filtering needs the detail pages (that's where pickup dates live). "
+                "Re-run with detail=true.")
     try:
         if not params.detail:
             async with IntuiClient() as client:
@@ -186,6 +214,7 @@ async def intui_list_orders(params: ListOrdersInput) -> str:
     if params.status:
         wanted = params.status.strip().upper()
         records = [r for r in records if (r.get("status") or "").upper() == wanted]
+    records = _filter_dates(records, params.date_from, params.date_to, params.date_field)
     records = records[: params.limit]
 
     if params.response_format is ResponseFormat.JSON:
@@ -245,6 +274,12 @@ class SyncInput(BaseModel):
                        description="Pages of the orders list to scan each run")
     order_ids: Optional[list[str]] = Field(default=None, max_length=150,
                                            description="Sync only these ids instead of scanning")
+    date_from: Optional[str] = Field(default=None,
+                                     description="Only sync orders with pickup on/after this "
+                                                 "date, inclusive. YYYY-MM-DD or DD/MM/YYYY.")
+    date_to: Optional[str] = Field(default=None,
+                                   description="Only sync orders with pickup on/before this "
+                                               "date, inclusive. YYYY-MM-DD or DD/MM/YYYY.")
     dry_run: bool = Field(default=False,
                           description="Detect changes and report them without writing "
                                       "to the Google Sheet or saving the snapshot")
@@ -271,6 +306,8 @@ async def intui_sync_orders(params: SyncInput) -> str:
         records = await _collect(params.order_ids, params.pages)
     except Exception as exc:  # noqa: BLE001
         return _error(exc)
+
+    records = _filter_dates(records, params.date_from, params.date_to)
 
     if not records:
         return ("No orders found. If you expect some: run `intui_health_check`, and if the "

@@ -5,3 +5,6 @@ python-dotenv>=1.0
 gspread>=6.0
 google-auth>=2.30
 pydantic>=2.7
+# Optional: only needed for orders_cf.py, which impersonates a browser TLS
+# handshake to get past Cloudflare on fleet.intui.travel.
+curl_cffi>=0.7

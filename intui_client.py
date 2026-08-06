@@ -130,11 +130,23 @@ class IntuiClient:
         return resp.text
 
     # ------------------------------------------------------------------- public
+    @staticmethod
+    def _page_params(page: int) -> dict[str, Any]:
+        """Translate a 1-based page number into the portal's pagination query.
+
+        Supports both ?page=N and ?offset=N schemes (selected by
+        INTUI_PAGINATION_PARAM). Page 1 sends no pagination param so the very
+        first request stays identical to a plain, unparameterised list view.
+        """
+        if page <= 1:
+            return {}
+        if cfg.PAGINATION_PARAM == "offset":
+            return {"offset": (page - 1) * cfg.PAGE_SIZE}
+        return {cfg.PAGINATION_PARAM: page}
+
     async def fetch_orders_page(self, page: int = 1, extra: dict[str, Any] | None = None) -> str:
         """Return raw HTML of the orders list page."""
-        params: dict[str, Any] = {}
-        if page and page > 1:
-            params["page"] = page
+        params: dict[str, Any] = self._page_params(page)
         if extra:
             params.update(extra)
         return await self._get(cfg.ORDERS_LIST_URL, params or None)
