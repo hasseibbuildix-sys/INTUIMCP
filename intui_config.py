@@ -58,6 +58,17 @@ WRITE_CHANGELOG = os.getenv("GOOGLE_WRITE_CHANGELOG", "true").lower() == "true"
 # --- Local state ------------------------------------------------------------
 STATE_DB = os.getenv("INTUI_STATE_DB", str(BASE_DIR / "state" / "orders.sqlite3"))
 
+# --- Ollama (local model driving the MCP tools, see launch.py) ---------------
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b").strip()
+OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.1"))
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "10m").strip()
+OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "300"))
+# Tool output is fed back into a local model with a modest context window.
+AGENT_MAX_TOOL_CHARS = int(os.getenv("INTUI_AGENT_MAX_TOOL_CHARS", "6000"))
+AGENT_MAX_STEPS = int(os.getenv("INTUI_AGENT_MAX_STEPS", "8"))
+
 # --- Behaviour --------------------------------------------------------------
 REQUEST_TIMEOUT = float(os.getenv("INTUI_TIMEOUT", "30"))
 REQUEST_DELAY = float(os.getenv("INTUI_REQUEST_DELAY", "0.8"))  # be polite
